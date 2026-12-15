@@ -13,7 +13,7 @@ const registerUser = asyncHandler(async(req,res)=>{
     }
 
 
-    const existeduser = User.findOne({
+    const existeduser = await User.findOne({
         $or:[{username}, {email}]
     })
 
@@ -21,23 +21,30 @@ const registerUser = asyncHandler(async(req,res)=>{
         throw new ApiError(409, "user existed already")
     }
 
-    const avatarLocalpath = req.files?.avatar[0]?.path
-    const coverImageLocalpath = req.files?.coverImage[0]?.path
+    const avatarLocalpath = req.files?.avatar?.[0]?.path;
+    //const coverImageLocalpath = req.files?.coverImage[0]?.path;
 
     if(!avatarLocalpath)throw new ApiError (409, "file is needed");
-    else{
+    
         const avatar = await uploadOnCloudinary(avatarLocalpath);
-    }
+        if(!avatar)throw new ApiError (409, "file upload on cloudinary failed");
+    
+    let coverImageLocalpath;
 
+    if(req.files && Array.isArray(req.files.coverImage) && req.files.coverImage.length>0 ){
+        coverImageLocalpath = req.files.coverImage[0].path
+    }
+    ///
+    //agar local path nahi hoga to clodinary empty string khud hi return kar deta hai 
     const coverImgae = await uploadOnCloudinary(coverImageLocalpath);
 
-    if(!avatar)throw new ApiError (409, "file is needed");
+    
 
     const user = await User.create({
         fullName,
         avatar:avatar.url,
         email,
-        coverImgae:coverImgae?.url||"",
+        coverImage:coverImgae?.url||"",
         username:username.toLowerCase(),
         password,
     })
@@ -48,7 +55,7 @@ const registerUser = asyncHandler(async(req,res)=>{
     if(!createduser)throw new ApiError (500,"something went wrong while registering the user")
     
         res.status(201).json(
-            new ApiResponse(200, createdUser,"user registered succesfully")
+            new ApiResponse(200, createduser,"user registered succesfully")
         )
     
 })
