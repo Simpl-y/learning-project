@@ -7,17 +7,18 @@ import { trusted } from "mongoose";
 
 const generateAccessandRefreshToken = async (userid)=>{
     try{
-        const user = await User.findbyId(userid)
+        const user = await User.findById(userid)
+    
         const accessToken = user.generateAccessToken();
         const refreshToken = user.generateRefreshToken();
-
+        
         user.refreshToken = refreshToken;
         await user.save({validateBeforeSave:false});
 
         return {accessToken, refreshToken};
     }
     catch(error){
-        throw new ApiError(500, "coudnt generate access n refresh tokens")
+        throw new ApiError(500,error.message)
     }
 }
 
@@ -79,7 +80,7 @@ const registerUser = asyncHandler(async(req,res)=>{
 
 const loginUser = asyncHandler(async (req,res)=>{
 
-    const {username, email, password} = req.body
+    const {username, email, password} = req.body;
     if(!username && !email)throw new ApiError (400, "Username or email is required")
 
     const user = await User.findOne({
@@ -98,7 +99,7 @@ const loginUser = asyncHandler(async (req,res)=>{
     const {refreshToken, accessToken} = await generateAccessandRefreshToken(user._id)
 
     //refreshing the user 
-    const loggedInUser = await User.findById(userid).select(" -password -refreshToken")
+    const loggedInUser = await User.findById(user._id).select(" -password -refreshToken")
 
     //cookie 
     const options = {
