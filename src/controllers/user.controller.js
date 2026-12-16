@@ -281,6 +281,69 @@ const updateusercoverImg = asyncHandler(async(req,res)=>{
 
 })
 
+const getUserChannelProfile = asyncHandler(async(req,res)=>{
+    //channel ki profile ke liye uske url par jayenge
+    const {username} = req.params
+
+    if(!username?.trim())throw new ApiError(400, "USERNAME IS MISSING")
+
+    const channel = await User.aggregate([
+        //1st pipeline
+        
+        {
+            $match:{
+                username:username?.toLowerCase()
+            }
+        },{
+            //2nd:find all the subscriber
+            $lookup:{
+                from:"subscriptions",
+                localField:"_id",
+                foreignField:"channel",
+                as:"subscribers"
+            }
+        },{
+            $lookup:{
+                from:"subscriptions",
+                localField:"_id",
+                foreignField:"subscriber",
+                as:"subscribedTo"
+            }
+        },{
+            $addFields:{
+                subcribersCount:{
+                    $size:"$subscribers"
+                },
+                channelsSubscribedTocount:{
+                    $size:"$subscribedTo"
+                },
+                isSubscribed:{
+                    $cond:{
+                        if:{$in: [req.user?._id, "$subscribers.subscriber"]},
+                        then:true,
+                        else:false
+                    }
+                }
+            }
+        },{
+            $project:{
+                fullName:1,
+                username:1,
+                subcribersCount:1,
+                channelsSubscribedTocount:1,
+                avatar:1,
+                email:1,
+                coverImage:1
+            }
+        }
+    ])
+    if(!channel?.length)throw new ApiError(400,"chanel doesnt exist");
+
+    return res.status(200).json(
+        new ApiResponse(200,channel[0], "USER CHANNEL FETCHED SUCCESSFULLY")
+    )
+})
+
 export {
     registerUser,
     loginUser,
@@ -291,5 +354,6 @@ export {
     updateAccountDetails,
     updateuserAvatar,
     updateusercoverImg,
+    getUserChannelProfile,
 }
 
