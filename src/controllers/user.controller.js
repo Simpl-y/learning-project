@@ -3,10 +3,10 @@ import { ApiError } from "../utils/ApiError.js";
 import {User} from "../models/user.model.js"
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
-import { trusted } from "mongoose";
+import  jwt  from "jsonwebtoken";
 
 const generateAccessandRefreshToken = async (userid)=>{
-    try{
+     try{
         const user = await User.findById(userid)
     
         const accessToken = user.generateAccessToken();
@@ -95,13 +95,13 @@ const loginUser = asyncHandler(async (req,res)=>{
 
     if(!isPasswordValid)throw new ApiError(400, "INCORRECT PASSWORD")
     
-    //K
+//     //K
     const {refreshToken, accessToken} = await generateAccessandRefreshToken(user._id)
 
     //refreshing the user 
     const loggedInUser = await User.findById(user._id).select(" -password -refreshToken")
 
-    //cookie 
+//     //cookie 
     const options = {
         httpOnly:true,
         secure:true
@@ -143,16 +143,62 @@ const logoutUser = asyncHandler(async (req,res)=>{
     }
 
     return res.status(200)
-    .clearCookie("accessToken", accessToken)
-    .clearCookie("refreshToken", refreshToken)
+    .clearCookie("accessToken", options)
+    .clearCookie("refreshToken", options)
     .json(
         new ApiResponse (200,"LOGOUT SUCCESSFUL")
     )
 })
 
+const refreshAccessToken = asyncHandler(async (req,res)=>{
+    
+        //EXTRACT THE TOKEN
+        const incomingRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken
+        if(!incomingRefreshToken)throw new ApiError(400, "No refresh Token was found")
+    try{
+        //DECODE THE TOKEN
+        const decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET)
+        if(!decodedToken)throw new ApiError(400, "INVALID TOKEN")
+    
+        //CHECK IF ANY USER EXISTS
+        const user = await User.findById(decodedToken._id)
+        if(!user)throw new ApiError("400", "INVALID RTOKEN NO USER FOUND")
+    
+        //MATCHING THE TOKEN
+        if(incomingRefreshToken !== user?.refreshToken)throw new ApiError(400, "REFRESH TOKEN EXPIRED OR USED")
+    
+        //agar match kar gya to generate new token
+        const {newAccessToken, newRefreshToken} = await generateAccessandRefreshToken(user._id)
+        //set new refresh token
+        user.refreshToken = newRefreshToken;
+    
+        //SEND THE RESPONSE
+    
+        options={
+            httpOnly:true,
+            secure:true
+        }
+        res.status(200)
+        .cookie("accessToken", newaccessToken, options)
+        .cookie("refreshToken",newRefreshToken, options)
+        .json(
+            new ApiResponse(200, {
+                accessToken:newAccessToken,
+                refreshToken:newRefreshToken,
+            },"NEW ACCESS TOKEN GENERATED SUCCESSFULLY")
+        )
+    } catch (error) {
+        throw new ApiError(400, error?.message||"PROBLEM OCCURED WHILE REFRESHING ACCESS TOKEN")
+    }
+
+})
+
+
+
 export {
     registerUser,
     loginUser,
-    logoutUser
+    logoutUser,
+    refreshAccessToken
 }
 
