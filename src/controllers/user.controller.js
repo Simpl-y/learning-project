@@ -130,8 +130,8 @@ const logoutUser = asyncHandler(async (req,res)=>{
     await User.findByIdAndUpdate(
         req.user._id,
         {
-            $set:{
-                refreshToken : undefined
+            $unset:{
+                refreshToken : 1
             }
         },{
             new:true
@@ -152,35 +152,39 @@ const logoutUser = asyncHandler(async (req,res)=>{
 })
 
 const refreshAccessToken = asyncHandler(async (req,res)=>{
-    
         //EXTRACT THE TOKEN
         const incomingRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken
         if(!incomingRefreshToken)throw new ApiError(400, "No refresh Token was found")
     try{
         //DECODE THE TOKEN
         const decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET)
+        console.log("decoded:", decodedToken)
+        console.log("")
+
+
         if(!decodedToken)throw new ApiError(400, "INVALID TOKEN")
-    
+            
         //CHECK IF ANY USER EXISTS
         const user = await User.findById(decodedToken._id)
         if(!user)throw new ApiError("400", "INVALID RTOKEN NO USER FOUND")
+
+        console.log(user)
+        console.log("yaha tak sahi hai ")
     
         //MATCHING THE TOKEN
         if(incomingRefreshToken !== user?.refreshToken)throw new ApiError(400, "REFRESH TOKEN EXPIRED OR USED")
     
         //agar match kar gya to generate new token
         const {newAccessToken, newRefreshToken} = await generateAccessandRefreshToken(user._id)
-        //set new refresh token
-        user.refreshToken = newRefreshToken;
     
         //SEND THE RESPONSE
     
-        options={
+        const options={
             httpOnly:true,
             secure:true
         }
         res.status(200)
-        .cookie("accessToken", newaccessToken, options)
+        .cookie("accessToken", newAccessToken, options)
         .cookie("refreshToken",newRefreshToken, options)
         .json(
             new ApiResponse(200, {
@@ -199,8 +203,12 @@ const changeCurrentPassword = asyncHandler(async (req,res)=>{
     if(!currentPassword || !newPassword)throw new ApiError(400, "Both current and new password are required")
     
     const user = await User.findById(req.user._id)
-    if(!(await user.isPasswordCorrect(currentPassword)) )throw new ApiError(400, "Current password is incorrect")
+    const isPasswordCorrect = await user.isPasswordCorrect(currentPassword)
 
+    if(!isPasswordCorrect){
+        throw new ApiError(400, "Current password is incorrect")
+    }
+   
     user.password = newPassword
     await user.save({validateBeforeSave:false})
     
@@ -283,65 +291,59 @@ const updateusercoverImg = asyncHandler(async(req,res)=>{
 })
 
 const getUserChannelProfile = asyncHandler(async(req,res)=>{
-    //channel ki profile ke liye uske url par jayenge
     const {username} = req.params
-
-    if(!username?.trim())throw new ApiError(400, "USERNAME IS MISSING")
-
-    const channel = await User.aggregate([
-        //1st pipeline
-        
-        {
-            $match:{
-                username:username?.toLowerCase()
-            }
-        },{
-            //2nd:find all the subscriber
-            $lookup:{
-                from:"subscriptions",
-                localField:"_id",
-                foreignField:"channel",
-                as:"subscribers"
-            }
-        },{
-            $lookup:{
-                from:"subscriptions",
-                localField:"_id",
-                foreignField:"subscriber",
-                as:"subscribedTo"
-            }
-        },{
-            $addFields:{
-                subcribersCount:{
-                    $size:"$subscribers"
-                },
-                channelsSubscribedTocount:{
-                    $size:"$subscribedTo"
-                },
-                isSubscribed:{
-                    $cond:{
-                        if:{$in: [req.user?._id, "$subscribers.subscriber"]},
-                        then:true,
-                        else:false
-                    }
+    
+    if(!username?.trim()) throw new ApiError(400, "NO USERNAME FOUND")
+    
+    const channel = await User.aggregate([{
+        $match:{
+            username:username
+        }
+    },{
+        $lookup:{
+            from:"subscriptions",
+            localField:"_id",
+            foreignField:"channel",
+            as:"subscribers"
+        }
+    },{
+        $lookup:{
+            from:"subscriptions",
+            localField:"_id",
+            foreignField:"subscriber",
+            as:"subscribedTo"
+        }
+    },{
+        $addFields:{
+            subscriberCount :{
+                $size:"$subscribers"
+            },
+            subscribedTocound : {
+                $size:"$subscribedTo"
+            },
+            isSubscribed:{
+                $cond:{
+                   if:{$in: [req.user?._id, "$subscribers.subscriber"]},
+                   then:true,
+                   else:false
                 }
             }
-        },{
-            $project:{
-                fullName:1,
-                username:1,
-                subcribersCount:1,
-                channelsSubscribedTocount:1,
-                avatar:1,
-                email:1,
-                coverImage:1
-            }
         }
+    },{
+        $project:{
+            fullName:1,
+            username:1,
+            subcribersCount:1,
+            channelsSubscribedTocount:1,
+            avatar:1,
+            email:1,
+            coverImage:1
+        }
+    }
     ])
-    if(!channel?.length)throw new ApiError(400,"chanel doesnt exist");
-
-    return res.status(200).json(
-        new ApiResponse(200,channel[0], "USER CHANNEL FETCHED SUCCESSFULLY")
+    console.log(channel)
+    res.status(200).json(
+        new ApiResponse (200, channel, "SUCCESSFULL")
     )
 })
 
